@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Master Pro - Enhanced Experience</title>
+    <!-- Core Libraries -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Math & Markdown Support -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; overflow: hidden; color: #334155; background-color: #f8fafc; }
+        
+        .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+
+        .sidebar-height { height: calc(100vh - 64px); }
+        .content-height { height: calc(100vh - 64px); overflow-y: auto; overflow-x: hidden; }
+        
+        .action-btn { @apply p-1 rounded-md transition-all hover:bg-slate-100 flex items-center justify-center; }
+        .toolbar-btn { @apply p-1.5 hover:bg-slate-200 rounded text-slate-600 hover:text-blue-600 transition-all flex items-center justify-center font-bold text-xs; }
+        
+        .sidebar-footer-btn {
+            @apply flex items-center gap-2 px-3 py-2.5 w-full text-[11px] font-bold uppercase tracking-wider rounded-xl transition-all mb-1 shadow-sm border border-transparent disabled:opacity-30 active:scale-95;
+        }
+
+        .prose-content img { max-width: 100%; max-height: 280px; border-radius: 8px; margin: 12px 0; border: 1px solid #e2e8f0; display: block; object-fit: contain; }
+        .prose-content table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 13px; }
+        .prose-content th, .prose-content td { border: 1px solid #e2e8f0; padding: 8px 12px; }
+        .prose-content th { background-color: #f8fafc; font-weight: 700; }
+        
+        .chevron { transition: transform 0.2s ease; }
+        .chevron-down { transform: rotate(90deg); }
+        .scale-in { animation: scaleIn 0.15s ease-out; }
+        @keyframes scaleIn { from { transform: scale(0.98); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        .side-nav-btn {
+            @apply fixed top-1/2 -translate-y-1/2 z-30 w-10 h-24 bg-white/90 backdrop-blur-md border border-slate-200 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-white hover:shadow-xl transition-all shadow-md;
+        }
+
+        /* Marker cấp độ tự do */
+        .level-marker { @apply w-1.5 h-1.5 rounded-full mr-2 shrink-0; }
+        .marker-0 { @apply bg-blue-600; }
+        .marker-1 { @apply bg-slate-400; }
+        .marker-2 { @apply bg-emerald-500; }
+
+        /* Toast thông báo siêu gọn */
+        .toast-container { position: fixed; top: 1.25rem; right: 1.25rem; z-index: 1000; pointer-events: none; }
+        .toast-notification {
+            @apply bg-slate-900/90 backdrop-blur-md text-white px-3 py-1.5 rounded-lg shadow-2xl flex items-center gap-2 border border-white/10 pointer-events-auto;
+            animation: slideInSoft 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes slideInSoft { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback, useRef, useLayoutEffect } = React; const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyGz9CHYSwhLtWJIcKYQrP-NSQg6z805cChdoQK7vrciNtggqGsGlADHAVynZr0_jws/exec";
+
+        // --- ICONS DEFINITIONS ---
+        const Icons = {
+            Plus: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+            Edit: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+            Trash: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>,
+            Check: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,
+            Menu: () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>,
+            Chevron: () => <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="chevron"><polyline points="9 18 15 12 9 6"/></svg>,
+            Hash: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>,
+            Rotate: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>,
+            Left: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="15 18 9 12 15 6"/></svg>,
+            Right: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="9 18 15 12 9 6"/></svg>,
+            Table: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/></svg>,
+            Image: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>,
+            Bell: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>,
+            Layout: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+        };
+
+        // --- CONSTANTS ---
+        const INITIAL_DATA = [{ 
+            id: 's1', 
+            name: 'Bộ môn mẫu', 
+            chapters: [{ 
+                id: 'c1', 
+                name: 'Nội dung khởi đầu', 
+                sections: [{ 
+                    id: 'sec1', 
+                    name: 'Mục nhập môn', 
+                    numberingMode: 'restart', 
+                    questions: [{id:'q-1', content:'Đây là câu hỏi mẫu: $x + 2 = 4$ thì $x = ?$', options:['1','2','3','4'], answer:1, explanation:'$x = 4 - 2 = 2$.', type:'multiple'}] 
+                }] 
+            }] 
+        }];
+
+        // --- RENDERER ---
+        const FormattedContent = ({ content }) => {
+            const renderContent = (text) => {
+                if (!text) return "";
+                let processed = text.replace(/\$([^\$]+)\$/g, (match, formula) => {
+                    try { return katex.renderToString(formula, { throwOnError: false }); } 
+                    catch (e) { return match; }
+                });
+                return marked.parse(processed);
+            };
+            return <div className="prose-content text-[14px] leading-relaxed" dangerouslySetInnerHTML={{ __html: renderContent(content) }} />;
+        };
+
+        const SidebarItem = ({ item, level, onToggle, isExpanded, onEdit, onDelete, onToggleNumbering, isActive, isEditor }) => {
+            const markerClass = `marker-${level}`;
+            return (
+                <div onClick={onToggle} className={`flex items-center justify-between p-2.5 rounded-lg cursor-pointer mb-1 transition-all group ${isActive ? 'bg-blue-600 text-white shadow-md' : 'hover:bg-slate-100 text-slate-600'}`} style={{ marginLeft: `${level * 10}px` }}>
+                    <div className="flex items-center gap-1 truncate flex-1 text-[13px]">
+                        {level < 2 && <span className={isExpanded ? "chevron-down" : ""}><Icons.Chevron/></span>}
+                        <span className={`level-marker ${markerClass}`}></span>
+                        <span className={`truncate ${level === 0 ? 'font-bold uppercase text-[11px] tracking-tight' : level === 1 ? 'font-semibold italic text-[12px]' : ''}`}>{item.name}</span>
+                    </div>
+                    {isEditor && (
+                        <div className={`flex gap-1 ${isActive ? 'text-white' : 'text-slate-400 opacity-0 group-hover:opacity-100'}`}>
+                            {level === 2 && (
+                                <button title="Đánh số" onClick={(e) => {e.stopPropagation(); onToggleNumbering();}} className="action-btn hover:bg-black/10 rounded">
+                                    <Icons.Hash/>
+                                </button>
+                            )}
+                            <button onClick={(e) => {e.stopPropagation(); onEdit();}} className="action-btn hover:bg-black/10 rounded transition-all"><Icons.Edit/></button>
+                            <button onClick={(e) => {e.stopPropagation(); onDelete();}} className="action-btn hover:bg-black/10 rounded transition-all"><Icons.Trash/></button>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // --- MAIN APP ---
+        function App() {
+            const [data, setData] = useState([]);
+            const [loading, setLoading] = useState(true);
+
+            // Tải dữ liệu từ Google Sheets khi mở Web
+            useEffect(() => {
+                fetch(WEB_APP_URL)
+                    .then(res => res.json())
+                    .then(rawItems => {
+                        const structured = [];
+                        rawItems.forEach(item => {
+                            if (!item.Subject) return;
+                            let s = structured.find(x => x.name === item.Subject);
+                            if (!s) { s = { id: 's'+item.Subject, name: item.Subject, chapters: [] }; structured.push(s); }
+                            let c = s.chapters.find(x => x.name === item.Chapter);
+                            if (!c) { c = { id: 'c'+item.Chapter, name: item.Chapter, sections: [] }; s.chapters.push(c); }
+                            let sec = c.sections.find(x => x.name === item.Section);
+                            if (!sec) { sec = { id: 'sec'+item.Section, name: item.Section, numberingMode: 'restart', questions: [] }; c.sections.push(sec); }
+                            
+                            sec.questions.push({
+                                id: 'q'+Math.random(),
+                                content: item.Content,
+                                options: item.Type === 'binary' ? ["Đúng", "Sai"] : [item.OptA, item.OptB, item.OptC, item.OptD],
+                                answer: parseInt(item.Answer),
+                                explanation: item.Explanation,
+                                type: item.Type
+                            });
+                        });
+                        setData(structured);
+                        setLoading(false);
+                    })
+                    .catch(err => { console.error(err); setLoading(false); });
+            }, []);
+
+            // Hiển thị màn hình chờ khi đang tải dữ liệu IFRS
+            if (loading) return (
+                <div className="h-screen flex flex-col items-center justify-center bg-slate-50">
+                    <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+                    <h2 className="font-black italic text-blue-600 animate-pulse uppercase tracking-widest">Đang kết nối cơ sở dữ liệu...</h2>
+                </div>
+            );
+            const [view, setView] = useState('quiz'); 
+            const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+            const [path, setPath] = useState({ subId: null, chId: null, secId: null });
+            const [expandedSubs, setExpandedSubs] = useState([]);
+            const [expandedChs, setExpandedChs] = useState([]);
+            
+            // Quiz States
+            const [quizStarted, setQuizStarted] = useState(false);
+            const [quizMode, setQuizMode] = useState('single');
+            const [currentIdx, setCurrentIdx] = useState(0);
+            const [userAnswers, setUserAnswers] = useState({});
+            const [isFinished, setIsFinished] = useState(false);
+            const [resultFilter, setResultFilter] = useState('all');
+
+            // Editor States
+            const [tempQs, setTempQs] = useState([]);
+            const [step, setStep] = useState(1);
+            const [globalType, setGlobalType] = useState('multiple');
+            const [toast, setToast] = useState(null);
+            const [nameModal, setNameModal] = useState({ isOpen: false, title: '', value: '', onConfirm: null });
+            const [focusId, setFocusId] = useState(null);
+            const fileInputRef = useRef(null);
+            const uploadTarget = useRef({ index: 0, field: 'content' });
+
+            const showToast = (txt) => { setToast(txt); setTimeout(() => setToast(null), 2500); };
+
+            // Focus & Scroll Logic
+            useLayoutEffect(() => {
+                if (focusId && view === 'editor' && step === 1) {
+                    const el = document.getElementById(`textarea-${focusId}`);
+                    if (el) { el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+                    setFocusId(null);
+                }
+            }, [focusId, tempQs, view, step]);
+
+            const currentOffset = useMemo(() => {
+                if (!path.secId) return 0;
+                const sub = data.find(s => s.id === path.subId);
+                const ch = sub?.chapters.find(c => c.id === path.chId);
+                if (!ch) return 0;
+                const sIdx = ch.sections.findIndex(s => s.id === path.secId);
+                if (sIdx <= 0 || ch.sections[sIdx].numberingMode === 'restart') return 0;
+                let offset = 0;
+                for (let i = sIdx - 1; i >= 0; i--) {
+                    offset += ch.sections[i].questions.length;
+                    if (ch.sections[i].numberingMode === 'restart') break;
+                }
+                return offset;
+            }, [data, path]);
+
+            const toggleSub = (id) => setExpandedSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+            const toggleCh = (id) => setExpandedChs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+
+            const addQuestionAt = (idx) => {
+                const newId = "q-" + Date.now() + Math.random().toString(36).substring(7);
+                const newQ = { id: newId, content: '', type: globalType, options: globalType === 'multiple' ? ['','','',''] : ['Đúng', 'Sai'], answer: 0, explanation: '' };
+                const update = [...tempQs];
+                update.splice(idx + 1, 0, newQ);
+                setTempQs(update);
+                setFocusId(newId);
+            };
+
+            const loadEditorData = (sid, cid, scid) => {
+                const sub = data.find(s => s.id === sid);
+                const ch = sub?.chapters.find(c => c.id === cid);
+                const sec = ch?.sections.find(sc => sc.id === scid);
+                if (sec) { setTempQs(JSON.parse(JSON.stringify(sec.questions || []))); setStep(1); }
+            };
+
+            const saveAll = () => {
+                showToast("Đang đồng bộ toàn bộ dữ liệu...");
+                
+                // Gom tất cả câu hỏi hiện có trên màn hình thành 1 danh sách phẳng
+                const allQuestions = [];
+                data.forEach(s => {
+                    s.chapters.forEach(c => {
+                        c.sections.forEach(sec => {
+                            // Nếu đang sửa chính mục này, lấy dữ liệu từ tempQs (dữ liệu mới nhất)
+                            const qsToSave = (sec.id === path.secId) ? tempQs : sec.questions;
+                            
+                            qsToSave.forEach(q => {
+                                allQuestions.push({
+                                    sub: s.name, ch: c.name, sec: sec.name,
+                                    content: q.content,
+                                    a: q.options[0] || "", b: q.options[1] || "", 
+                                    c: q.options[2] || "", d: q.options[3] || "",
+                                    ans: q.answer, exp: q.explanation, type: q.type
+                                });
+                            });
+                        });
+                    });
+                });
+
+                // Gửi lệnh ghi đè lên Google Sheets
+                fetch(WEB_APP_URL, {
+                    method: "POST",
+                    mode: "no-cors",
+                    body: JSON.stringify(allQuestions)
+                }).then(() => {
+                    showToast("Đồng bộ thành công!");
+                    setTimeout(() => window.location.reload(), 1000); // Reload để cập nhật chính xác
+                }).catch(err => showToast("Lỗi đồng bộ!"));
+            };
+            const activeQuestions = useMemo(() => {
+                if (!path.secId) return [];
+                const sub = data.find(s => s.id === path.subId);
+                const ch = sub?.chapters.find(c => c.id === path.chId);
+                const sec = ch?.sections.find(sc => sc.id === path.secId);
+                let qs = sec?.questions || [];
+                if (isFinished && resultFilter !== 'dashboard') {
+                    if (resultFilter === 'wrong') return qs.filter(q => userAnswers[q.id] !== q.answer);
+                    if (resultFilter === 'correct') return qs.filter(q => userAnswers[q.id] === q.answer);
+                }
+                return qs;
+            }, [path, data, isFinished, resultFilter, userAnswers]);
+
+            const handleFinishQuiz = () => { setIsFinished(true); setResultFilter('dashboard'); };
+            const restartQuiz = () => { setIsFinished(false); setUserAnswers({}); setCurrentIdx(0); setResultFilter('all'); };
+
+            return (
+                <div className="h-screen flex flex-col bg-white overflow-hidden select-none text-slate-700">
+                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e) => { 
+                        const file = e.target.files[0];
+                        if (file) {
+                            const reader = new FileReader();
+                            reader.onload = (ev) => {
+                                const updated = [...tempQs];
+                                updated[uploadTarget.current.index][uploadTarget.current.field] += `\n![image](${ev.target.result})\n`;
+                                setTempQs(updated);
+                                showToast("Đã tải ảnh");
+                            };
+                            reader.readAsDataURL(file);
+                        }
+                        e.target.value = ""; 
+                    }} />
+                    
+                    <div className="toast-container">
+                        {toast && (
+                            <div className="toast-notification scale-in">
+                                <Icons.Bell/> <span className="text-[11px] font-bold uppercase tracking-tight">{toast}</span>
+                            </div>
+                        )}
+                    </div>
+
+                    {nameModal.isOpen && (
+                        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+                            <div className="bg-white rounded-xl p-8 w-full max-w-sm shadow-2xl scale-in border">
+                                <h3 className="text-sm font-black mb-4 uppercase italic text-slate-400">{nameModal.title}</h3>
+                                <input autoFocus className="w-full p-3 bg-slate-50 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 mb-6 font-semibold" value={nameModal.value} onChange={(e) => setNameModal({...nameModal, value: e.target.value})} onKeyDown={(e) => {if(e.key==='Enter') { nameModal.onConfirm(nameModal.value); setNameModal({...nameModal, isOpen: false}); }}} placeholder="Nhập tên..." />
+                                <div className="flex gap-2 font-bold text-xs uppercase">
+                                    <button onClick={() => setNameModal({...nameModal, isOpen: false})} className="flex-1 py-3 text-slate-400">Huỷ</button>
+                                    <button onClick={() => { nameModal.onConfirm(nameModal.value); setNameModal({...nameModal, isOpen: false}); }} className="flex-1 py-3 bg-blue-600 text-white rounded-xl shadow-lg active:scale-95 transition-all">Lưu</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <header className="h-16 border-b px-6 flex items-center justify-between shrink-0 bg-white z-40 shadow-sm">
+                        <div className="flex items-center gap-4">
+                            <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 transition-all"><Icons.Menu /></button>
+                            <span className="font-black text-lg text-slate-800 tracking-tighter uppercase italic tracking-widest">QUIZ PRO</span>
+                        </div>
+                        <div className="flex bg-slate-100 p-1 rounded-lg">
+                            <button onClick={()=>{setView('quiz'); setQuizStarted(false); setIsFinished(false);}} className={`px-6 py-1.5 rounded-md text-[12px] font-bold transition-all ${view==='quiz'?'bg-white text-blue-600 shadow-sm':'text-slate-500'}`}>LÀM BÀI</button>
+                            <button onClick={()=>{setView('editor'); setQuizStarted(false);}} className={`px-6 py-1.5 rounded-md text-[12px] font-bold transition-all ${view==='editor'?'bg-white text-blue-600 shadow-sm':'text-slate-500'}`}>BIÊN TẬP</button>
+                        </div>
+                    </header>
+
+                    <div className="flex-1 flex overflow-hidden">
+                        <aside className={`${isSidebarOpen ? 'w-[280px]' : 'w-0'} bg-white border-r flex flex-col sidebar-height shrink-0 transition-all duration-300 ease-in-out overflow-hidden`}>
+                            <div className="flex-1 overflow-y-auto custom-scroll p-3 space-y-1 min-w-[280px]">
+                                {data.map(sub => (
+                                    <div key={sub.id}>
+                                        <SidebarItem 
+                                            item={sub} level={0} isExpanded={expandedSubs.includes(sub.id)} isActive={path.subId === sub.id && !path.chId} isEditor={view === 'editor'}
+                                            onToggle={() => {toggleSub(sub.id); setPath({subId: sub.id, chId: null, secId: null});}} 
+                                            onEdit={() => setNameModal({isOpen:true, title:"Sửa tên bộ lớn", value:sub.name, onConfirm: (n) => setData(data.map(s => s.id === sub.id ? {...s, name: n} : s))})}
+                                            onDelete={() => {if(confirm("Xoá đề mục này?")) setData(data.filter(s=>s.id!==sub.id))}}
+                                        />
+                                        {expandedSubs.includes(sub.id) && sub.chapters.map(ch => (
+                                            <div key={ch.id}>
+                                                <SidebarItem 
+                                                    item={ch} level={1} isExpanded={expandedChs.includes(ch.id)} isActive={path.chId === ch.id && !path.secId} isEditor={view === 'editor'}
+                                                    onToggle={() => {toggleCh(ch.id); setPath({...path, chId: ch.id, secId: null});}} 
+                                                    onEdit={() => setNameModal({isOpen:true, title:"Sửa tên bộ phụ", value:ch.name, onConfirm: (n) => setData(data.map(s => s.id === sub.id ? {...s, chapters: s.chapters.map(c => c.id === ch.id ? {...c, name: n} : c)} : s))})}
+                                                    onDelete={() => {if(confirm("Xoá nội dung này?")) setData(data.map(s => s.id === sub.id ? {...s, chapters: s.chapters.filter(c => c.id !== ch.id)} : s))}}
+                                                />
+                                                {expandedChs.includes(ch.id) && ch.sections.map(sec => (
+                                                    <SidebarItem 
+                                                        key={sec.id} item={sec} level={2} isActive={path.secId === sec.id} isEditor={view === 'editor'}
+                                                        onToggle={() => { setPath({ subId: sub.id, chId: ch.id, secId: sec.id }); if (view === 'editor') loadEditorData(sub.id, ch.id, sec.id); else { setQuizStarted(false); setIsFinished(false); } }}
+                                                        onEdit={() => setNameModal({isOpen:true, title:"Sửa tên mục", value:sec.name, onConfirm:(n)=>setData(data.map(s=>s.id===sub.id?{...s, chapters:s.chapters.map(c=>c.id===ch.id?{...c, sections:c.sections.map(sc=>sc.id===sec.id?{...sc, name:n}:sc)}:c)}:s))})}
+                                                        onDelete={() => {if(confirm("Xoá mục này?")) setData(data.map(s => s.id === sub.id ? {...s, chapters: s.chapters.map(c => c.id === ch.id ? {...c, sections: c.sections.filter(sc => sc.id !== sec.id)} : c) } : s))}}
+                                                        onToggleNumbering={() => {
+                                                            setData(prev => prev.map(s => s.id !== sub.id ? s : {
+                                                                ...s, chapters: s.chapters.map(c => c.id !== ch.id ? c : {
+                                                                    ...c, sections: c.sections.map(sc => {
+                                                                        if (sc.id !== sec.id) return sc;
+                                                                        const n = sc.numberingMode === 'restart' ? 'continuous' : 'restart';
+                                                                        showToast(`Đánh số: ${n === 'restart' ? 'Lại từ 1' : 'Liên tục'}`);
+                                                                        return { ...sc, numberingMode: n };
+                                                                    })
+                                                                })
+                                                            }));
+                                                        }}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ))}
+                                    </div>
+                                ))}
+                            </div>
+                            {view === 'editor' && (
+                                <div className="p-3 border-t bg-slate-50 min-w-[280px] space-y-1">
+                                    <button onClick={()=>setNameModal({isOpen:true, title:"Đề mục lớn mới", value:"", onConfirm:(n)=>setData([...data,{id:'s'+Date.now(), name:n, chapters:[]}])})} className="sidebar-footer-btn bg-slate-800 text-white shadow-md"><Icons.Plus/> Đề mục lớn</button>
+                                    <button disabled={!path.subId} onClick={()=>setNameModal({isOpen:true, title:"Đề mục phụ mới", value:"", onConfirm:(n)=>setData(data.map(s=>s.id===path.subId?{...s, chapters:[...s.chapters,{id:'c'+Date.now(), name:n, sections:[]}]}:s))})} className="sidebar-footer-btn bg-blue-600 text-white shadow-md"><Icons.Plus/> Đề mục phụ</button>
+                                    <button disabled={!path.chId} onClick={()=>setNameModal({isOpen:true, title:"Mục chi tiết mới", value:"", onConfirm:(n)=>setData(data.map(s=>s.id===path.subId?{...s, chapters:s.chapters.map(c=>c.id===path.chId?{...c, sections:[...c.sections,{id:'sec'+Date.now(), name:n, numberingMode:'restart', questions:[]}]}:c)}:s))})} className="sidebar-footer-btn bg-emerald-600 text-white shadow-md"><Icons.Plus/> Mục chi tiết</button>
+                                </div>
+                            )}
+                        </aside>
+
+                        <main className="flex-1 bg-[#fcfdfe] content-height relative overflow-x-hidden">
+                            {view === 'quiz' ? (
+                                path.secId ? (
+                                    !quizStarted ? (
+                                        <div className="max-w-md mx-auto bg-white p-12 rounded-2xl shadow-xl border text-center mt-12 scale-in">
+                                            <h2 className="text-xl font-black mb-4 uppercase text-blue-600 italic">Bắt đầu ôn tập</h2>
+                                            <div className="grid grid-cols-2 gap-3 mb-8">
+                                                <button onClick={() => setQuizMode('single')} className={`p-4 rounded-xl border-2 transition-all font-bold text-xs ${quizMode==='single' ? 'border-blue-600 bg-blue-50 text-blue-600 shadow-sm' : 'border-slate-100 text-slate-400'}`}>TỪNG CÂU</button>
+                                                <button onClick={() => setQuizMode('list')} className={`p-4 rounded-xl border-2 transition-all font-bold text-xs ${quizMode==='list' ? 'border-blue-600 bg-blue-50 text-blue-600 shadow-sm' : 'border-slate-100 text-slate-400'}`}>DANH SÁCH</button>
+                                            </div>
+                                            <button onClick={() => {setQuizStarted(true); setIsFinished(false); setUserAnswers({}); setCurrentIdx(0);}} className="w-full py-4 bg-blue-600 text-white rounded-xl font-black shadow-lg hover:bg-blue-700 uppercase tracking-widest text-[11px] transition-all active:scale-95 italic">Vào bài làm</button>
+                                        </div>
+                                    ) : isFinished && resultFilter === 'dashboard' ? (
+                                        <div className="max-w-md mx-auto bg-white p-10 rounded-2xl shadow-2xl border text-center mt-12 scale-in border-t-8 border-t-blue-600">
+                                            <h2 className="text-xs font-black mb-4 uppercase tracking-widest text-slate-400 leading-none">Kết quả đạt được</h2>
+                                            <div className="text-6xl font-black text-blue-600 my-8 italic">{activeQuestions.filter(q => userAnswers[q.id] === q.answer).length} / {activeQuestions.length}</div>
+                                            <div className="grid gap-2 text-[11px] font-black uppercase tracking-wider">
+                                                <button onClick={() => {setQuizMode('list'); setResultFilter('all');}} className="w-full py-3.5 bg-slate-800 text-white rounded-xl shadow-sm italic hover:bg-black transition-all">1. Xem toàn bộ bài làm</button>
+                                                <button onClick={() => {setQuizMode('list'); setResultFilter('wrong');}} className="w-full py-3.5 bg-red-500 text-white rounded-xl shadow-sm italic hover:bg-red-600 transition-all">2. Xem các câu bị sai</button>
+                                                <button onClick={() => {setQuizMode('list'); setResultFilter('correct');}} className="w-full py-3.5 bg-emerald-500 text-white rounded-xl shadow-sm italic hover:bg-emerald-600 transition-all">3. Xem các câu đúng</button>
+                                                <button onClick={restartQuiz} className="w-full py-3.5 bg-blue-100 text-blue-700 rounded-xl mt-4 flex items-center justify-center gap-2 italic hover:bg-blue-200 transition-all shadow-inner"><Icons.Rotate/> 4. Làm lại bài này</button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="max-w-4xl mx-auto space-y-4 px-6 md:px-16 pb-20">
+                                            <div className="bg-white/80 backdrop-blur-md p-3 rounded-xl border shadow-sm flex items-center justify-between sticky top-4 z-30 mb-6">
+                                                <div className="flex items-center gap-2">
+                                                    <button onClick={() => {setQuizStarted(false); setIsFinished(false);}} className="text-slate-400 font-bold hover:text-red-500 px-3 text-xs italic transition-all">✕ Thoát</button>
+                                                    <div className="h-4 w-px bg-slate-200 mx-1"></div>
+                                                    <button onClick={() => setQuizMode(prev => prev === 'single' ? 'list' : 'single')} className="text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition-all flex items-center gap-2" title="Đổi giao diện">
+                                                        <Icons.Layout/>
+                                                        <span className="text-[10px] font-black uppercase hidden sm:inline">{quizMode === 'single' ? 'Danh sách' : 'Từng câu'}</span>
+                                                    </button>
+                                                </div>
+                                                <div className="flex gap-1 overflow-x-auto px-2 custom-scroll max-w-full pb-1">
+                                                    {activeQuestions.map((q, i) => {
+                                                        const isAns = userAnswers[q.id] !== undefined;
+                                                        const isCorrect = userAnswers[q.id] === q.answer;
+                                                        let btnClass = "min-w-[28px] h-7 rounded text-[10px] font-black transition-all ";
+                                                        if (currentIdx === i && quizMode === 'single') btnClass += "ring-2 ring-blue-500 ring-offset-2 ";
+                                                        if (isAns) btnClass += isCorrect ? "bg-emerald-500 text-white shadow-sm" : "bg-red-500 text-white shadow-inner";
+                                                        else btnClass += "bg-blue-100 text-blue-600 shadow-inner";
+                                                        return <button key={q.id} onClick={() => { if(!isFinished) setCurrentIdx(i); }} className={btnClass}>{currentOffset + i + 1}</button>;
+                                                    })}
+                                                </div>
+                                                <div className="text-[10px] font-black text-slate-400 uppercase ml-2 tracking-tighter italic shrink-0">{Object.keys(userAnswers).length}/{activeQuestions.length}</div>
+                                            </div>
+
+                                            {!isFinished && quizMode === 'single' && (
+                                                <>
+                                                    <button disabled={currentIdx === 0} onClick={() => setCurrentIdx(i => i-1)} className="side-nav-btn left-0 rounded-r-3xl disabled:opacity-5 transition-all" style={{ left: isSidebarOpen ? '280px' : '0' }}><Icons.Left/></button>
+                                                    <button disabled={currentIdx === activeQuestions.length - 1} onClick={() => setCurrentIdx(i => i+1)} className="side-nav-btn right-0 rounded-l-3xl disabled:opacity-5 transition-all"><Icons.Right/></button>
+                                                </>
+                                            )}
+
+                                            <div className="pb-10 content-height custom-scroll px-2">
+                                                {quizMode === 'single' ? (
+                                                    <div className="bg-white rounded-2xl p-8 border shadow-sm scale-in min-h-[350px]">
+                                                        <p className="font-black text-blue-500 text-[10px] mb-4 uppercase tracking-widest italic underline underline-offset-4 decoration-2">Câu {currentOffset + currentIdx + 1}</p>
+                                                        <div className="mb-10"><FormattedContent content={activeQuestions[currentIdx]?.content} /></div>
+                                                        <div className="grid md:grid-cols-2 gap-4">
+                                                            {activeQuestions[currentIdx]?.options.map((opt, i) => {
+                                                                const q = activeQuestions[currentIdx];
+                                                                const isAns = userAnswers[q.id] !== undefined;
+                                                                const isCorrect = q.answer === i;
+                                                                const isSelect = userAnswers[q.id] === i;
+                                                                let style = "p-4 rounded-xl border-2 flex items-center gap-4 text-[14px] font-bold transition-all text-left ";
+                                                                if(isAns) {
+                                                                    if(isCorrect) style += "bg-emerald-50 border-emerald-500 text-emerald-700 shadow-sm scale-[1.01]";
+                                                                    else if(isSelect) style += "bg-red-50 border-red-500 text-red-700 opacity-80";
+                                                                    else style += "bg-slate-50 border-slate-100 opacity-40";
+                                                                } else style += "bg-slate-50 border-slate-50 hover:border-blue-500 hover:bg-white shadow-sm active:scale-95";
+                                                                return <button key={i} disabled={isAns} onClick={() => setUserAnswers({...userAnswers, [q.id]: i})} className={style}><span className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 text-[10px] font-black ${isSelect ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white shadow-sm text-slate-300'}`}>{String.fromCharCode(65+i)}</span>{opt}</button>;
+                                                            })}
+                                                        </div>
+                                                        {userAnswers[activeQuestions[currentIdx]?.id] !== undefined && (
+                                                            <div className="mt-10 p-6 bg-slate-50 rounded-xl border border-slate-100 text-slate-600 italic text-sm scale-in shadow-inner border-l-4 border-l-blue-500 leading-relaxed"><FormattedContent content={activeQuestions[currentIdx]?.explanation} /></div>
+                                                        )}
+                                                        {currentIdx === activeQuestions.length - 1 && !isFinished && (
+                                                            <div className="mt-12 flex justify-center"><button onClick={handleFinishQuiz} className="px-16 py-4 bg-emerald-600 text-white rounded-xl font-black shadow-xl uppercase tracking-widest text-[11px] italic hover:bg-emerald-700 transition-all active:scale-95">Nộp bài ngay</button></div>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <div className="space-y-6">
+                                                        {activeQuestions.map((q, idx) => (
+                                                            <div key={q.id} className="bg-white rounded-xl p-8 border shadow-sm border-slate-100 scale-in group">
+                                                                <p className="font-black text-slate-300 text-[10px] mb-2 uppercase italic tracking-tighter leading-none group-hover:text-blue-500 transition-colors">Câu {currentOffset + idx + 1}</p>
+                                                                <div className="mb-6"><FormattedContent content={q.content} /></div>
+                                                                <div className="grid md:grid-cols-2 gap-4 mb-6">
+                                                                    {q.options.map((opt, i) => (
+                                                                        <button key={i} disabled={isFinished} onClick={() => setUserAnswers({...userAnswers, [q.id]: i})} className={`p-4 rounded-lg border-2 flex items-center gap-3 text-sm font-bold transition-all text-left ${q.answer === i && isFinished ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-sm' : (userAnswers[q.id] === i ? (isFinished && q.answer !== i ? 'bg-red-50 border-red-200 text-red-700 opacity-80' : 'bg-blue-50 border-blue-500 text-blue-700 shadow-md') : 'bg-slate-50 border-slate-100 active:scale-95')}`}><span className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 text-[10px] ${userAnswers[q.id] === i ? 'bg-blue-600 text-white' : 'bg-white shadow-sm text-slate-300'}`}>{String.fromCharCode(65+i)}</span>{opt}</button>
+                                                                    ))}
+                                                                </div>
+                                                                {(isFinished || userAnswers[q.id] !== undefined) && <div className="p-4 bg-slate-50/50 rounded-lg text-xs italic border border-slate-100 shadow-inner leading-relaxed border-l-2 border-l-blue-400"><FormattedContent content={q.explanation} /></div>}
+                                                            </div>
+                                                        ))}
+                                                        {!isFinished && <div className="flex justify-center pt-6"><button onClick={handleFinishQuiz} className="px-20 py-5 bg-emerald-600 text-white rounded-xl font-black shadow-xl hover:bg-emerald-700 uppercase tracking-widest text-[11px] italic transition-all active:scale-95">Nộp tất cả bài thi</button></div>}
+                                                        {isFinished && (
+                                                            <div className="flex flex-wrap gap-2 justify-center bg-white/95 backdrop-blur-md p-4 rounded-xl shadow-xl border border-slate-200 sticky bottom-4 z-50 mx-10 scale-in shadow-blue-100 border-t-2 border-t-blue-100">
+                                                                <button onClick={() => setResultFilter('all')} className={`px-5 py-2 rounded-lg font-black text-[10px] uppercase transition-all ${resultFilter==='all'?'bg-slate-800 text-white shadow-md':'bg-slate-100 text-slate-400'}`}>Tất cả</button>
+                                                                <button onClick={() => setResultFilter('wrong')} className={`px-5 py-2 rounded-lg font-black text-[10px] uppercase transition-all ${resultFilter==='wrong'?'bg-red-500 text-white shadow-md':'bg-slate-100 text-slate-400'}`}>Câu sai</button>
+                                                                <button onClick={() => setResultFilter('correct')} className={`px-5 py-2 rounded-lg font-black text-[10px] uppercase transition-all ${resultFilter==='correct'?'bg-emerald-500 text-white shadow-md':'bg-slate-100 text-slate-400'}`}>Câu đúng</button>
+                                                                <button onClick={restartQuiz} className="px-6 py-2 bg-blue-600 text-white rounded-lg font-black text-[10px] uppercase shadow-md active:scale-95 italic transition-all">Làm lại</button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )
+                                ) : (
+                                    <div className="h-full flex flex-col items-center justify-center opacity-30 select-none grayscale transition-all duration-700 text-slate-900"><Icons.Menu/> <h3 className="text-sm font-black uppercase tracking-widest text-center mt-4 italic">Hãy chọn nội dung ở Sidebar</h3></div>
+                                )
+                            ) : (
+                                /* BIÊN TẬP */
+                                path.secId ? (
+                                    <div className="max-w-4xl mx-auto space-y-6 animate-in scale-in pb-32 p-8 text-slate-900">
+                                        <div className="flex justify-between items-center bg-white p-5 rounded-xl border shadow-sm border-slate-100">
+                                            <h2 className="text-base font-black text-slate-800 tracking-tighter uppercase leading-none italic underline decoration-blue-600 decoration-4 underline-offset-4">Biên tập: Bước {step}/3</h2>
+                                            <div className="flex gap-1.5 font-black text-[10px]">
+                                                {[1,2,3].map(s => <div key={s} className={`w-8 h-8 rounded-lg flex items-center justify-center border ${step === s ? 'bg-blue-600 text-white shadow-md border-blue-600 scale-110' : 'bg-white text-slate-300'}`}>{s}</div>)}
+                                            </div>
+                                        </div>
+                                        
+                                        {step === 1 && (
+                                            <div className="space-y-6">
+                                                <div className="bg-white p-5 rounded-xl border border-blue-100 shadow-sm flex items-center justify-between border-slate-100">
+                                                    <div className="text-[11px] font-black text-blue-600 italic uppercase">Đánh số từ: {currentOffset + 1}</div>
+                                                    <div className="flex bg-slate-100 p-1 rounded-lg shadow-inner">
+                                                        {['multiple', 'binary'].map(type => (<button key={type} onClick={() => setGlobalType(type)} className={`px-4 py-1.5 rounded-md text-[9px] font-black transition-all uppercase ${globalType === type ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}>{type === 'multiple' ? 'Trắc nghiệm' : 'Đúng/Sai'}</button>))}
+                                                    </div>
+                                                </div>
+
+                                                {tempQs.map((q, qIdx) => (
+                                                    <div key={q.id} className="bg-white p-8 rounded-xl shadow-sm border border-slate-100 relative group transition-all hover:border-blue-200">
+                                                        <div className="absolute -left-2 top-6 w-8 h-8 bg-slate-800 text-white rounded-lg flex items-center justify-center font-black text-[10px] shadow-md italic">{currentOffset + qIdx + 1}</div>
+                                                        <button onClick={() => {if(confirm("Xoá câu này?")) setTempQs(tempQs.filter(item => item.id !== q.id));}} className="absolute top-4 right-4 p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all shadow-sm active:scale-90"><Icons.Trash/></button>
+                                                        <div className="flex flex-wrap items-center gap-4 mb-4">
+                                                            <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border shadow-inner">
+                                                                <button onClick={() => { const n = [...tempQs]; n[qIdx].content += "** **"; setTempQs(n); }} className="toolbar-btn font-black text-[11px] px-2 shadow-sm bg-white border">B</button>
+                                                                <button onClick={() => { const n = [...tempQs]; n[qIdx].content += "\n| Cột 1 | Cột 2 |\n|---|---|\n| ... | ... |"; setTempQs(n); }} className="toolbar-btn bg-white border shadow-sm"><Icons.Table/></button>
+                                                                <button onClick={() => { const n = [...tempQs]; n[qIdx].content += " $...$ "; setTempQs(n); }} className="toolbar-btn text-[11px] font-black italic px-2 bg-white border shadow-sm">Σ</button>
+                                                                <button onClick={() => { uploadTarget.current = {index: qIdx, field: 'content'}; fileInputRef.current.click(); }} className="toolbar-btn bg-white border shadow-sm"><Icons.Image/></button>
+                                                            </div>
+                                                            <div className="flex items-center gap-2 bg-slate-50 px-3 py-1 rounded-lg border text-[10px] font-black">
+                                                                <span className="text-slate-400 uppercase italic tracking-tighter">LOẠI:</span>
+                                                                <select className="bg-transparent text-blue-600 outline-none cursor-pointer uppercase font-black" value={q.type} onChange={(e) => { const n = [...tempQs]; n[qIdx].type = e.target.value; n[qIdx].options = e.target.value === 'multiple' ? ['','','',''] : ['Đúng','Sai']; setTempQs(n); }}><option value="multiple">Trắc nghiệm</option><option value="binary">Đúng/Sai</option></select>
+                                                            </div>
+                                                        </div>
+                                                        <textarea id={`textarea-${q.id}`} className="w-full p-4 bg-slate-50 border-none rounded-xl outline-none focus:ring-2 focus:ring-blue-100 mb-6 h-28 text-[14px] font-medium text-slate-700 shadow-inner placeholder:text-slate-300 italic" placeholder="Enter để tạo mới, Shift+Enter xuống dòng..." value={q.content} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addQuestionAt(qIdx); } }} onChange={(e) => { const n = [...tempQs]; n[qIdx].content = e.target.value; setTempQs(n); }} />
+                                                        {q.type === 'multiple' ? (
+                                                            <div className="grid md:grid-cols-2 gap-4 text-slate-900">{q.options.map((opt, oIdx) => (<div key={oIdx} className="relative group/opt"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-slate-200 text-[11px]">{String.fromCharCode(65+oIdx)}</span><input className="w-full p-3 pl-8 bg-white border border-slate-100 rounded-lg focus:border-blue-300 font-medium outline-none text-[12px] transition-all shadow-sm" placeholder={`Đáp án ${String.fromCharCode(65+oIdx)}`} value={opt} onChange={(e) => { const n = [...tempQs]; n[qIdx].options[oIdx] = e.target.value; setTempQs(n); }} /></div>))}</div>
+                                                        ) : (
+                                                            <div className="flex gap-3 text-xs font-bold text-slate-400 px-6 py-2 bg-slate-50 border rounded-lg italic">Chế độ Đúng / Sai mặc định</div>
+                                                        )}
+                                                        <button onClick={() => addQuestionAt(qIdx)} className="mt-8 mx-auto block px-8 py-2 bg-blue-50 text-blue-600 rounded-full font-black text-[10px] uppercase shadow-sm tracking-widest hover:bg-blue-600 hover:text-white transition-all italic active:scale-95 border">+ CHÈN CÂU HỎI TIẾP THEO</button>
+                                                    </div>
+                                                ))}
+                                                {tempQs.length === 0 && <button onClick={() => { const id="q0"; setTempQs([{id, content: '', type: globalType, options: globalType==='multiple'?['','','','']:['Đúng', 'Sai'], answer: 0, explanation: ''}]); setFocusId(id); }} className="w-full py-16 border-2 border-dashed border-slate-200 rounded-xl font-black text-slate-300 uppercase tracking-widest hover:bg-slate-50 transition-all italic text-xs shadow-inner">+ THÊM CÂU HỎI ĐẦU TIÊN</button>}
+                                                <button onClick={() => setStep(2)} className="fixed bottom-6 right-8 px-12 py-3.5 bg-blue-600 text-white rounded-xl font-black shadow-xl hover:bg-blue-700 uppercase text-[11px] tracking-widest italic z-50 transition-all active:scale-95 shadow-blue-200 border border-blue-500">Bước 2: Đáp án</button>
+                                            </div>
+                                        )}
+                                        {step === 2 && (
+                                            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 pb-32 p-4 text-slate-900">
+                                                {tempQs.map((q, idx) => (
+                                                    <div key={idx} className="bg-white p-5 rounded-xl border flex flex-col justify-between shadow-sm border-slate-100 scale-in hover:shadow-md transition-shadow">
+                                                        <div className="mb-4"><span className="font-black text-[10px] text-slate-300 uppercase mb-2 block leading-none tracking-widest italic font-black">Câu {currentOffset + idx + 1}</span><div className="max-h-16 overflow-hidden opacity-70 text-[11px] italic truncate leading-normal">{q.content || "(Trống)"}</div></div>
+                                                        <div className="flex gap-1.5 justify-center">{q.options.map((_, oi) => (<button key={oi} onClick={() => {const n = [...tempQs]; n[idx].answer = oi; n[idx].explanation = "Chọn " + (q.type==='binary'?(oi===0?'Đúng':'Sai'):String.fromCharCode(65+oi)); setTempQs(n);}} className={`w-9 h-9 rounded-lg font-black transition-all border-2 ${q.answer === oi ? 'bg-blue-600 border-blue-600 text-white shadow-md scale-110' : 'bg-slate-50 border-slate-50 text-slate-300 hover:border-slate-200'}`}>{q.type==='binary'?(oi===0?'Đ':'S'):String.fromCharCode(65+oi)}</button>))}</div>
+                                                    </div>
+                                                ))}
+                                                <div className="fixed bottom-6 left-0 right-0 px-8 pointer-events-none z-50"><div className="max-w-4xl mx-auto flex justify-between pointer-events-auto"><button onClick={() => setStep(1)} className="px-10 py-3 bg-white text-slate-500 rounded-xl font-bold border-2 shadow-xl uppercase text-[11px] italic transition-all hover:bg-slate-100">Quay lại</button><button onClick={() => setStep(3)} className="px-10 py-3 bg-blue-600 text-white rounded-xl font-bold shadow-xl uppercase text-[11px] italic transition-all hover:bg-blue-700">Bước 3: Giải thích</button></div></div>
+                                            </div>
+                                        )}
+                                        {step === 3 && (
+                                            <div className="space-y-4 pb-40 text-slate-900">
+                                                {tempQs.map((q, idx) => (
+                                                    <div key={idx} className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm border-l-4 border-l-blue-600 scale-in text-sm font-medium">
+                                                        <div className="flex justify-between items-center mb-5"><span className="font-bold text-slate-400 text-[11px] uppercase italic tracking-tight font-black">Câu {currentOffset + idx + 1} (Giải thích)</span><span className="text-blue-600 font-black text-[11px] px-4 py-1.5 bg-blue-50 rounded-lg uppercase tracking-tighter border border-blue-100 shadow-sm leading-none italic font-black">ĐÁP ÁN: {q.type==='binary'?(q.answer===0?'ĐÚNG':'SAI'):String.fromCharCode(65+q.answer)}</span></div>
+                                                        <textarea className="w-full p-4 bg-slate-50 rounded-xl outline-none focus:ring-2 focus:ring-blue-100 h-24 italic text-[13px] text-slate-600 shadow-inner" placeholder="Phân tích vì sao chọn đáp án này..." value={q.explanation} onChange={(e) => {const n = [...tempQs]; n[idx].explanation = e.target.value; setTempQs(n);}} />
+                                                    </div>
+                                                ))}
+                                                <div className="fixed bottom-0 left-0 right-0 p-6 bg-white/95 backdrop-blur-md border-t z-50 flex justify-center shadow-2xl"><div className="max-w-4xl w-full flex justify-between px-4"><button onClick={() => setStep(2)} className="px-10 py-3 bg-white text-slate-500 rounded-xl font-bold border-2 text-[11px] uppercase italic transition-all hover:bg-slate-100 shadow-md">Quay lại</button><button onClick={saveAll} className="px-16 py-4 bg-green-600 text-white rounded-xl font-black shadow-xl text-xs uppercase transition-all hover:bg-green-700 active:scale-95 flex items-center gap-3 tracking-widest italic font-bold border border-emerald-500 shadow-emerald-100"><Icons.Check/> HOÀN TẤT & LƯU</button></div></div>
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="h-full flex flex-col items-center justify-center opacity-30 select-none grayscale transition-all duration-500 p-10"><Icons.Bell/> <h3 className="text-sm font-black uppercase tracking-widest text-center mt-6 italic opacity-60 leading-relaxed px-10">Chọn Mục để biên tập câu hỏi</h3></div>
+                                )
+                            )}
+                        </main>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
